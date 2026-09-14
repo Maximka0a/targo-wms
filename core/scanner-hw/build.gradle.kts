@@ -5,9 +5,7 @@ plugins {
 android {
     namespace = "ru.targo.wms.core.scanner.hw"
     compileSdk {
-        version = release(36) {
-            minorApiLevel = 1
-        }
+        version = release(37)
     }
 
     defaultConfig {
@@ -21,7 +19,9 @@ android {
 }
 
 dependencies {
-    implementation(project(":core:scanner-api"))
+    // api: HardwareBarcodeScanner реализует BarcodeScanner и возвращает типы из scanner-api.
+    api(project(":core:scanner-api"))
+
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.android)
 }

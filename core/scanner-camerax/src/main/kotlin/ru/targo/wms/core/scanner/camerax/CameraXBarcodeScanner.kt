@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
@@ -141,6 +142,7 @@ class CameraXBarcodeScanner(
     }
 
     private inner class BarcodeAnalyzer : ImageAnalysis.Analyzer {
+        @ExperimentalGetImage
         override fun analyze(imageProxy: ImageProxy) {
             if (!isAnalyzing) {
                 imageProxy.close()

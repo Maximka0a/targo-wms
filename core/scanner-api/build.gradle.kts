@@ -3,7 +3,8 @@ plugins {
 }
 
 dependencies {
-    implementation(libs.kotlinx.coroutines.core)
+    // api: SharedFlow/StateFlow из этой библиотеки — часть публичной сигнатуры BarcodeScanner.
+    api(libs.kotlinx.coroutines.core)
 }
 
 kotlin {

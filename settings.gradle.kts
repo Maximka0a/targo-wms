@@ -26,4 +26,5 @@ rootProject.name = "Targo WMS"
 include(":app")
 include(":core:scanner-api")
 include(":core:scanner-hw")
+include(":core:scanner-camerax")
  

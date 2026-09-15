@@ -27,6 +27,7 @@ include(":app")
 include(":core:scanner-api")
 include(":core:scanner-hw")
 include(":core:scanner-camerax")
+include(":core:database")
 include(":core:feedback-api")
 include(":core:feedback-impl")
  

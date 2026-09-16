@@ -48,6 +48,9 @@ dependencies {
     implementation(project(":core:feedback-api"))
     implementation(project(":core:feedback-impl"))
     implementation(project(":feature:documents"))
+    implementation(project(":feature:receiving"))
+
+    implementation(libs.androidx.navigation.compose)
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)

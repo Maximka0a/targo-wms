@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.clickable
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -28,6 +29,7 @@ import ru.targo.wms.core.domain.model.Document
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DocumentsScreen(
+    onDocumentClick: (documentId: String) -> Unit,
     viewModel: DocumentsViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -50,28 +52,32 @@ fun DocumentsScreen(
                     modifier = Modifier.padding(horizontal = 32.dp)
                 )
 
-                is DocumentsUiState.Loaded -> DocumentList(state.documents)
+                is DocumentsUiState.Loaded -> DocumentList(state.documents, onDocumentClick)
             }
         }
     }
 }
 
 @Composable
-private fun DocumentList(documents: List<Document>) {
+private fun DocumentList(documents: List<Document>, onDocumentClick: (documentId: String) -> Unit) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         items(documents, key = { it.id }) { document ->
-            DocumentCard(document)
+            DocumentCard(document, onClick = { onDocumentClick(document.id) })
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DocumentCard(document: Document) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+private fun DocumentCard(document: Document, onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth()
+    ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(text = document.title, style = MaterialTheme.typography.titleMedium)
             Text(

@@ -30,6 +30,7 @@ include(":core:scanner-camerax")
 include(":core:database")
 include(":core:domain")
 include(":core:data")
+include(":core:network")
 include(":core:feedback-api")
 include(":core:feedback-impl")
  

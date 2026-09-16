@@ -28,6 +28,9 @@ android {
 dependencies {
     implementation(project(":core:domain"))
     implementation(project(":core:feedback-api"))
+    implementation(project(":core:scanner-api"))
+    // Только для is-проверки конкретного типа и вызова bind() — см. комментарий в ReceivingScreen.
+    implementation(project(":core:scanner-camerax"))
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
@@ -35,6 +38,8 @@ dependencies {
 
     implementation(libs.androidx.lifecycle.viewmodel.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.camera.view)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

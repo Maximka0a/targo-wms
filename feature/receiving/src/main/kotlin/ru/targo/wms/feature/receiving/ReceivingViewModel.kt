@@ -17,6 +17,8 @@ import ru.targo.wms.core.domain.repository.ProductRepository
 import ru.targo.wms.core.domain.usecase.GenerateDiscrepancyActUseCase
 import ru.targo.wms.core.feedback.api.FeedbackPlayer
 import ru.targo.wms.core.feedback.api.FeedbackType
+import ru.targo.wms.core.scanner.api.BarcodeScanner
+import ru.targo.wms.core.scanner.api.ScannerEvent
 import javax.inject.Inject
 
 @HiltViewModel
@@ -25,7 +27,10 @@ class ReceivingViewModel @Inject constructor(
     private val documentRepository: DocumentRepository,
     private val productRepository: ProductRepository,
     private val feedbackPlayer: FeedbackPlayer,
-    private val generateDiscrepancyAct: GenerateDiscrepancyActUseCase
+    private val generateDiscrepancyAct: GenerateDiscrepancyActUseCase,
+    // Публичный val, а не private: экран должен сам решить, как показывать конкретный
+    // источник (например, привязать CameraX-превью) — это UI-специфика, не забота ViewModel.
+    val barcodeScanner: BarcodeScanner
 ) : ViewModel() {
 
     private val documentId: String = checkNotNull(savedStateHandle[ARG_DOCUMENT_ID])
@@ -47,10 +52,26 @@ class ReceivingViewModel @Inject constructor(
         initialValue = ReceivingUiState.Loading
     )
 
+    init {
+        barcodeScanner.startScanning()
+        viewModelScope.launch {
+            barcodeScanner.events.collect { event ->
+                when (event) {
+                    is ScannerEvent.Success -> onBarcodeSubmitted(event.result.rawValue)
+                    is ScannerEvent.Error -> {
+                        scanError.value = "Не удалось распознать штрихкод, попробуйте ещё раз"
+                        feedbackPlayer.play(FeedbackType.ERROR)
+                    }
+                    ScannerEvent.EngineUnavailable -> scanError.value = "Сканер недоступен"
+                }
+            }
+        }
+    }
+
     /**
-     * Точка входа для результата скана — сейчас вызывается вручную из поля ввода на экране,
-     * позже сюда же будет приходить событие из BarcodeScanner.events. Логика резолва и учёта
-     * факта от источника не зависит.
+     * Точка входа для результата скана — вызывается и вручную (поле ввода на экране, для
+     * теста без камеры), и из событий реального BarcodeScanner. Логика резолва и учёта факта
+     * от источника не зависит.
      */
     fun onBarcodeSubmitted(rawValue: String) {
         viewModelScope.launch {
@@ -97,6 +118,10 @@ class ReceivingViewModel @Inject constructor(
             }
             documentRepository.closeDocument(documentId, status)
         }
+    }
+
+    override fun onCleared() {
+        barcodeScanner.stopScanning()
     }
 
     private companion object {

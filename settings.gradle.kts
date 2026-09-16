@@ -31,6 +31,7 @@ include(":core:database")
 include(":core:domain")
 include(":core:data")
 include(":core:network")
+include(":feature:documents")
 include(":core:feedback-api")
 include(":core:feedback-impl")
  

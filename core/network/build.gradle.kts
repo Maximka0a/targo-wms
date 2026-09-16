@@ -22,8 +22,10 @@ dependencies {
     // api: DocumentStatus/DocumentType — часть публичной сигнатуры DocumentNetworkDataSource.
     api(project(":core:domain"))
 
-    implementation(platform(libs.firebase.bom))
-    implementation(libs.firebase.firestore)
+    // api: FirestoreDocumentDataSource принимает FirebaseFirestore в публичном конструкторе.
+    api(platform(libs.firebase.bom))
+    api(libs.firebase.firestore)
+
     implementation(libs.kotlinx.coroutines.play.services)
 
     testImplementation(libs.junit)

@@ -52,9 +52,23 @@ class DevDataSeeder @Inject constructor(
                 DocumentLineEntity(documentId = DEMO_DOCUMENT_ID, sku = "SKU-003", cellCode = null, planQty = 5, factQty = 0)
             )
         )
+
+        // Без строк: свободная инвентаризация не имеет предустановленного плана — все строки
+        // появляются на лету по мере сканирования (см. DocumentRepositoryImpl.recordFreeScan).
+        documentDao.upsert(
+            DocumentEntity(
+                id = DEMO_INVENTORY_DOCUMENT_ID,
+                type = DocumentType.INVENTORY,
+                status = DocumentStatus.NEW,
+                title = "Инвентаризация зоны А",
+                createdAt = Instant.now(),
+                updatedAt = Instant.now()
+            )
+        )
     }
 
     companion object {
         const val DEMO_DOCUMENT_ID = "demo-receiving-1"
+        const val DEMO_INVENTORY_DOCUMENT_ID = "demo-inventory-1"
     }
 }

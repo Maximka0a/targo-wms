@@ -70,6 +70,27 @@ class DocumentRepositoryImplTest {
     }
 
     @Test
+    fun `recordFreeScan creates a new line with null planQty when the SKU is not in the document`() = runTest {
+        repository.recordFreeScan("doc-1", sku = "SKU-9", delta = 1)
+
+        val line = lineDao.observeByDocument("doc-1").first().single()
+        assertEquals("SKU-9", line.sku)
+        assertEquals(null, line.planQty)
+        assertEquals(1, line.factQty)
+    }
+
+    @Test
+    fun `recordFreeScan increments the existing line instead of duplicating it`() = runTest {
+        lineDao.setLines(listOf(sampleLine(id = 1, factQty = 3)))
+
+        repository.recordFreeScan("doc-1", sku = "SKU-1", delta = 2)
+
+        val lines = lineDao.observeByDocument("doc-1").first()
+        assertEquals(1, lines.size)
+        assertEquals(5, lines.single().factQty)
+    }
+
+    @Test
     fun `closeDocument maps domain status to entity status`() = runTest {
         documentDao.setDocument(sampleDocument())
 

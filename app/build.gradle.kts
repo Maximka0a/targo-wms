@@ -49,6 +49,7 @@ dependencies {
     implementation(project(":core:feedback-impl"))
     implementation(project(":feature:documents"))
     implementation(project(":feature:receiving"))
+    implementation(project(":feature:inventory"))
     implementation(project(":core:sync"))
 
     implementation(libs.androidx.navigation.compose)

@@ -34,6 +34,7 @@ include(":core:network")
 include(":core:sync")
 include(":feature:documents")
 include(":feature:receiving")
+include(":feature:inventory")
 include(":core:feedback-api")
 include(":core:feedback-impl")
  

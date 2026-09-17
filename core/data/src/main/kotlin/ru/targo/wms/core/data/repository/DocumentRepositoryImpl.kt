@@ -8,6 +8,7 @@ import ru.targo.wms.core.data.mapper.toEntity
 import ru.targo.wms.core.database.TransactionRunner
 import ru.targo.wms.core.database.document.DocumentDao
 import ru.targo.wms.core.database.document.DocumentLineDao
+import ru.targo.wms.core.database.document.DocumentLineEntity
 import ru.targo.wms.core.database.outbox.DocumentSyncPayload
 import ru.targo.wms.core.database.outbox.OutboxDao
 import ru.targo.wms.core.database.outbox.OutboxEntity
@@ -49,6 +50,31 @@ class DocumentRepositoryImpl(
      */
     override suspend fun updateLineFactQty(lineId: Long, delta: Int) {
         documentLineDao.incrementFactQty(lineId, delta)
+    }
+
+    /**
+     * Транзакция нужна здесь, в отличие от updateLineFactQty: там инкремент атомарен уже на
+     * уровне самого SQL-запроса по известному id, а тут решение "обновить или вставить" сперва
+     * читает текущие строки — без транзакции два скана нового SKU подряд могли бы оба не
+     * увидеть чужую вставку и создать две строки вместо одной.
+     */
+    override suspend fun recordFreeScan(documentId: String, sku: String, delta: Int) {
+        transactionRunner.run {
+            val existing = documentLineDao.getByDocument(documentId).find { it.sku == sku }
+            if (existing != null) {
+                documentLineDao.incrementFactQty(existing.id, delta)
+            } else {
+                documentLineDao.insert(
+                    DocumentLineEntity(
+                        documentId = documentId,
+                        sku = sku,
+                        cellCode = null,
+                        planQty = null,
+                        factQty = delta
+                    )
+                )
+            }
+        }
     }
 
     /**

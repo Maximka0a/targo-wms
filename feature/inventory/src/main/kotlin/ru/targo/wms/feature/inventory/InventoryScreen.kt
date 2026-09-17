@@ -2,8 +2,14 @@ package ru.targo.wms.feature.inventory
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.util.Log
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,13 +33,26 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -45,6 +64,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.targo.wms.core.domain.model.DocumentLine
 import ru.targo.wms.core.scanner.api.BarcodeScanner
 import ru.targo.wms.core.scanner.camerax.CameraXBarcodeScanner
+
+private const val HW_KEY_LOG_TAG = "InventoryHwKeys"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -90,11 +111,40 @@ private fun InventoryContent(
     onComplete: () -> Unit
 ) {
     var barcodeInput by remember { mutableStateOf("") }
+    var isBarcodeFieldFocused by remember { mutableStateOf(false) }
+    val barcodeFocusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+
+    fun submitBarcodeIfPresent() {
+        if (barcodeInput.isBlank()) return
+        onBarcodeSubmitted(barcodeInput)
+        barcodeInput = ""
+    }
+
+    // Фокус на поле ввода сразу при открытии экрана — без него ни физический Enter, ни
+    // стрелки D-pad не попадут ни в один composable, так как события клавиш в Compose идут
+    // через текущий фокус, а не глобально.
+    LaunchedEffect(Unit) {
+        barcodeFocusRequester.requestFocus()
+    }
+
+    // Пока сфокусировано поле ввода, системный Back сначала должен снять фокус (тем самым
+    // погасив логически показанную IME), а не сразу выходить с экрана — иначе Android
+    // перехватывает первое нажатие Back на скрытие клавиатуры сам, а до popBackStack оно
+    // просто не доходит. Как только фокус снят, этот обработчик выключается, и следующий Back
+    // штатно уходит в NavHost.
+    BackHandler(enabled = isBarcodeFieldFocused) {
+        focusManager.clearFocus()
+    }
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .padding(16.dp)
+            // Перехват стоит на корне, а не на конкретном поле: события клавиш в Compose идут
+            // "туннелем" сверху вниз к текущему фокусу, поэтому здесь виден любой Enter/D-pad
+            // независимо от того, что именно сфокусировано ниже по дереву.
+            .onPreviewKeyEvent { event -> handleHardwareKeyEvent(event, isBarcodeFieldFocused, focusManager, ::submitBarcodeIfPresent) }
     ) {
         Text(text = state.document.title, style = MaterialTheme.typography.titleMedium)
 
@@ -108,17 +158,12 @@ private fun InventoryContent(
             label = { Text("Штрихкод (ручной ввод для теста)") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(
-                onDone = {
-                    if (barcodeInput.isNotBlank()) {
-                        onBarcodeSubmitted(barcodeInput)
-                        barcodeInput = ""
-                    }
-                }
-            ),
+            keyboardActions = KeyboardActions(onDone = { submitBarcodeIfPresent() }),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 8.dp)
+                .focusRequester(barcodeFocusRequester)
+                .onFocusChanged { isBarcodeFieldFocused = it.isFocused }
         )
 
         state.scanError?.let { error ->
@@ -155,6 +200,56 @@ private fun InventoryContent(
             modifier = Modifier.fillMaxWidth()
         ) {
             Text("Завершить инвентаризацию")
+        }
+    }
+}
+
+/**
+ * Enter/NumPad Enter/D-pad Center подтверждают штрихкод, только пока сфокусировано именно поле
+ * ручного ввода — иначе они не перехватываются здесь и доходят до реально сфокусированного
+ * элемента (например, кнопки "Завершить инвентаризацию", у которой Compose уже штатно
+ * обрабатывает Enter/D-pad Center как клик). Стрелки вверх/вниз всегда двигают фокус между
+ * полем, строками документа и кнопкой — это и есть навигация списком без касания экрана.
+ *
+ * Курок сканирования сюда сознательно не заведён: как задокументировано в TECHNICAL_SPEC.md
+ * (§1.2), на большинстве прошивок ТСД АТОЛ его нажатие вообще не порождает KeyEvent — оно
+ * перехватывается драйвером сканера и приходит как broadcast (см. core:scanner-hw), поэтому
+ * `BarcodeScanner.triggerSoftScan()` у HW-реализации не зря пустой. Любые нераспознанные коды
+ * клавиш просто логируются, не потребляясь, — это ровно тот самый Key Logger из спеки,
+ * подготовка к сверке реального keymap на физическом устройстве, а не угадывание раскладки.
+ */
+private fun handleHardwareKeyEvent(
+    event: KeyEvent,
+    isBarcodeFieldFocused: Boolean,
+    focusManager: FocusManager,
+    submitBarcodeIfPresent: () -> Unit
+): Boolean {
+    if (event.type != KeyEventType.KeyDown) return false
+
+    return when (event.key) {
+        Key.DirectionDown -> {
+            focusManager.moveFocus(FocusDirection.Down)
+            true
+        }
+        Key.DirectionUp -> {
+            focusManager.moveFocus(FocusDirection.Up)
+            true
+        }
+        Key.Enter, Key.NumPadEnter, Key.DirectionCenter -> {
+            if (isBarcodeFieldFocused) {
+                submitBarcodeIfPresent()
+                true
+            } else {
+                false
+            }
+        }
+        else -> {
+            Log.d(
+                HW_KEY_LOG_TAG,
+                "Unhandled key: keyCode=${event.nativeKeyEvent.keyCode} " +
+                    "scanCode=${event.nativeKeyEvent.scanCode}"
+            )
+            false
         }
     }
 }
@@ -209,7 +304,17 @@ private fun CameraScannerSection(barcodeScanner: BarcodeScanner) {
 
 @Composable
 private fun DocumentLineRow(line: DocumentLine) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            // Строка сама по себе не кликабельна — фокусируемость нужна только затем, чтобы
+            // стрелки вверх/вниз с ТСД могли останавливаться на ней при просмотре списка.
+            .focusable(interactionSource = interactionSource),
+        border = if (isFocused) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()

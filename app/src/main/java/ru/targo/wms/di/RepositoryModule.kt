@@ -13,6 +13,7 @@ import ru.targo.wms.core.database.outbox.OutboxDao
 import ru.targo.wms.core.database.product.ProductDao
 import ru.targo.wms.core.domain.repository.DocumentRepository
 import ru.targo.wms.core.domain.repository.ProductRepository
+import ru.targo.wms.core.domain.sync.SyncScheduler
 
 /**
  * @Provides, а не @Binds + @Inject-конструктор на самих impl-классах: core:data остаётся
@@ -31,6 +32,8 @@ object RepositoryModule {
         documentDao: DocumentDao,
         documentLineDao: DocumentLineDao,
         outboxDao: OutboxDao,
-        transactionRunner: TransactionRunner
-    ): DocumentRepository = DocumentRepositoryImpl(documentDao, documentLineDao, outboxDao, transactionRunner)
+        transactionRunner: TransactionRunner,
+        syncScheduler: SyncScheduler
+    ): DocumentRepository =
+        DocumentRepositoryImpl(documentDao, documentLineDao, outboxDao, transactionRunner, syncScheduler)
 }

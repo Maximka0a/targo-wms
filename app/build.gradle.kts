@@ -49,11 +49,14 @@ dependencies {
     implementation(project(":core:feedback-impl"))
     implementation(project(":feature:documents"))
     implementation(project(":feature:receiving"))
+    implementation(project(":core:sync"))
 
     implementation(libs.androidx.navigation.compose)
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
+    implementation(libs.androidx.hilt.work)
+    implementation(libs.androidx.work.runtime.ktx)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)

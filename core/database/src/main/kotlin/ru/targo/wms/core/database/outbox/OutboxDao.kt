@@ -13,6 +13,10 @@ interface OutboxDao {
     @Query("SELECT * FROM sync_outbox WHERE status = :status ORDER BY createdAt ASC")
     suspend fun getByStatus(status: OutboxStatus): List<OutboxEntity>
 
+    /** FAILED — не терминальный статус, а "не получилось в прошлый раз", тоже забираем. */
+    @Query("SELECT * FROM sync_outbox WHERE status IN (:statuses) ORDER BY createdAt ASC")
+    suspend fun getByStatuses(statuses: List<OutboxStatus>): List<OutboxEntity>
+
     @Query("SELECT * FROM sync_outbox ORDER BY createdAt ASC")
     fun observeAll(): Flow<List<OutboxEntity>>
 

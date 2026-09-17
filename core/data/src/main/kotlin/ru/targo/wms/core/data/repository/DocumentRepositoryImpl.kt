@@ -16,6 +16,7 @@ import ru.targo.wms.core.database.outbox.OutboxStatus
 import ru.targo.wms.core.domain.model.Document
 import ru.targo.wms.core.domain.model.DocumentStatus
 import ru.targo.wms.core.domain.repository.DocumentRepository
+import ru.targo.wms.core.domain.sync.SyncScheduler
 import java.time.Instant
 import java.util.UUID
 
@@ -23,7 +24,8 @@ class DocumentRepositoryImpl(
     private val documentDao: DocumentDao,
     private val documentLineDao: DocumentLineDao,
     private val outboxDao: OutboxDao,
-    private val transactionRunner: TransactionRunner
+    private val transactionRunner: TransactionRunner,
+    private val syncScheduler: SyncScheduler
 ) : DocumentRepository {
 
     override fun observeDocument(documentId: String): Flow<Document?> =
@@ -56,8 +58,8 @@ class DocumentRepositoryImpl(
      * результат вообще нужно отправить на сервер.
      */
     override suspend fun closeDocument(documentId: String, status: DocumentStatus) {
-        transactionRunner.run {
-            val document = documentDao.getById(documentId) ?: return@run
+        val wasClosed = transactionRunner.run {
+            val document = documentDao.getById(documentId) ?: return@run false
             val lines = documentLineDao.getByDocument(documentId)
 
             val payload = DocumentSyncPayload(
@@ -77,6 +79,13 @@ class DocumentRepositoryImpl(
             )
 
             documentDao.update(document.copy(status = status.toEntity(), updatedAt = Instant.now()))
+            true
+        }
+
+        // Вне транзакции: постановка задачи в очередь WorkManager — не операция с БД, и не
+        // должна блокировать/откатываться вместе с ней.
+        if (wasClosed) {
+            syncScheduler.requestImmediateSync()
         }
     }
 }

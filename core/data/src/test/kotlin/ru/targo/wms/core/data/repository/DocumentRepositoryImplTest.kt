@@ -20,7 +20,14 @@ class DocumentRepositoryImplTest {
     private val documentDao = FakeDocumentDao()
     private val lineDao = FakeDocumentLineDao()
     private val outboxDao = FakeOutboxDao()
-    private val repository = DocumentRepositoryImpl(documentDao, lineDao, outboxDao, FakeTransactionRunner())
+    private val syncScheduler = FakeSyncScheduler()
+    private val repository = DocumentRepositoryImpl(
+        documentDao,
+        lineDao,
+        outboxDao,
+        FakeTransactionRunner(),
+        syncScheduler
+    )
 
     @Test
     fun `observeDocument combines document with its lines`() = runTest {
@@ -95,6 +102,16 @@ class DocumentRepositoryImplTest {
         repository.closeDocument("missing-doc", DocumentStatus.COMPLETED)
 
         assertTrue(outboxDao.all.isEmpty())
+        assertEquals(0, syncScheduler.immediateSyncRequestCount)
+    }
+
+    @Test
+    fun `closeDocument requests an immediate sync after enqueueing the outbox entry`() = runTest {
+        documentDao.setDocument(sampleDocument())
+
+        repository.closeDocument("doc-1", DocumentStatus.COMPLETED)
+
+        assertEquals(1, syncScheduler.immediateSyncRequestCount)
     }
 
     private fun sampleDocument() = DocumentEntity(

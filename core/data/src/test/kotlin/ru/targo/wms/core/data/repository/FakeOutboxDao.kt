@@ -15,6 +15,9 @@ class FakeOutboxDao : OutboxDao {
     override suspend fun getByStatus(status: OutboxStatus): List<OutboxEntity> =
         entries.value.filter { it.status == status }
 
+    override suspend fun getByStatuses(statuses: List<OutboxStatus>): List<OutboxEntity> =
+        entries.value.filter { it.status in statuses }
+
     override fun observeAll(): Flow<List<OutboxEntity>> = entries
 
     override suspend fun insert(entity: OutboxEntity) {

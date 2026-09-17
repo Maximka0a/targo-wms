@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
@@ -31,4 +32,9 @@ dependencies {
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.android)
+    // implementation, а не api: сериализация DocumentSyncPayload полностью инкапсулирована
+    // в encode()/decode() внутри этого модуля, наружу уходит только String.
+    implementation(libs.kotlinx.serialization.json)
+
+    testImplementation(libs.junit)
 }

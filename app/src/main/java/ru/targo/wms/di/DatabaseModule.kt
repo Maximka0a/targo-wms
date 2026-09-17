@@ -7,7 +7,9 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import ru.targo.wms.core.database.RoomTransactionRunner
 import ru.targo.wms.core.database.TargoDatabase
+import ru.targo.wms.core.database.TransactionRunner
 import ru.targo.wms.core.database.document.DocumentDao
 import ru.targo.wms.core.database.document.DocumentLineDao
 import ru.targo.wms.core.database.outbox.OutboxDao
@@ -36,4 +38,8 @@ object DatabaseModule {
 
     @Provides
     fun provideOutboxDao(database: TargoDatabase): OutboxDao = database.outboxDao()
+
+    @Provides
+    fun provideTransactionRunner(database: TargoDatabase): TransactionRunner =
+        RoomTransactionRunner(database)
 }

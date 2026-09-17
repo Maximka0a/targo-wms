@@ -6,8 +6,10 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import ru.targo.wms.core.data.repository.DocumentRepositoryImpl
 import ru.targo.wms.core.data.repository.ProductRepositoryImpl
+import ru.targo.wms.core.database.TransactionRunner
 import ru.targo.wms.core.database.document.DocumentDao
 import ru.targo.wms.core.database.document.DocumentLineDao
+import ru.targo.wms.core.database.outbox.OutboxDao
 import ru.targo.wms.core.database.product.ProductDao
 import ru.targo.wms.core.domain.repository.DocumentRepository
 import ru.targo.wms.core.domain.repository.ProductRepository
@@ -27,6 +29,8 @@ object RepositoryModule {
     @Provides
     fun provideDocumentRepository(
         documentDao: DocumentDao,
-        documentLineDao: DocumentLineDao
-    ): DocumentRepository = DocumentRepositoryImpl(documentDao, documentLineDao)
+        documentLineDao: DocumentLineDao,
+        outboxDao: OutboxDao,
+        transactionRunner: TransactionRunner
+    ): DocumentRepository = DocumentRepositoryImpl(documentDao, documentLineDao, outboxDao, transactionRunner)
 }

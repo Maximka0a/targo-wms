@@ -5,16 +5,25 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import ru.targo.wms.core.data.mapper.toDomain
 import ru.targo.wms.core.data.mapper.toEntity
+import ru.targo.wms.core.database.TransactionRunner
 import ru.targo.wms.core.database.document.DocumentDao
 import ru.targo.wms.core.database.document.DocumentLineDao
+import ru.targo.wms.core.database.outbox.DocumentSyncPayload
+import ru.targo.wms.core.database.outbox.OutboxDao
+import ru.targo.wms.core.database.outbox.OutboxEntity
+import ru.targo.wms.core.database.outbox.OutboxEntityType
+import ru.targo.wms.core.database.outbox.OutboxStatus
 import ru.targo.wms.core.domain.model.Document
 import ru.targo.wms.core.domain.model.DocumentStatus
 import ru.targo.wms.core.domain.repository.DocumentRepository
 import java.time.Instant
+import java.util.UUID
 
 class DocumentRepositoryImpl(
     private val documentDao: DocumentDao,
-    private val documentLineDao: DocumentLineDao
+    private val documentLineDao: DocumentLineDao,
+    private val outboxDao: OutboxDao,
+    private val transactionRunner: TransactionRunner
 ) : DocumentRepository {
 
     override fun observeDocument(documentId: String): Flow<Document?> =
@@ -31,12 +40,43 @@ class DocumentRepositoryImpl(
             documents.map { it.toDomain(lines = emptyList()) }
         }
 
+    /**
+     * Только локальный инкремент — outbox не трогаем на каждом скане. Дизайн синка (см.
+     * core:network.DocumentNetworkDataSource.sendDocumentResult) шлёт итог по документу одним
+     * батчем при закрытии, а не поштучно на каждое изменение факта.
+     */
     override suspend fun updateLineFactQty(lineId: Long, delta: Int) {
         documentLineDao.incrementFactQty(lineId, delta)
     }
 
+    /**
+     * Обновление статуса документа и постановка в очередь на отправку — одна атомарная
+     * транзакция. Если бы это были два отдельных запроса, падение приложения между ними
+     * оставило бы документ закрытым локально, но без единой записи в outbox о том, что
+     * результат вообще нужно отправить на сервер.
+     */
     override suspend fun closeDocument(documentId: String, status: DocumentStatus) {
-        val document = documentDao.getById(documentId) ?: return
-        documentDao.update(document.copy(status = status.toEntity(), updatedAt = Instant.now()))
+        transactionRunner.run {
+            val document = documentDao.getById(documentId) ?: return@run
+            val lines = documentLineDao.getByDocument(documentId)
+
+            val payload = DocumentSyncPayload(
+                status = status.toEntity().name,
+                lines = lines.map { DocumentSyncPayload.LineSnapshot(sku = it.sku, factQty = it.factQty) }
+            )
+
+            outboxDao.insert(
+                OutboxEntity(
+                    operationId = UUID.randomUUID().toString(),
+                    entityType = OutboxEntityType.DOCUMENT,
+                    entityId = documentId,
+                    payload = payload.encode(),
+                    status = OutboxStatus.PENDING,
+                    createdAt = Instant.now()
+                )
+            )
+
+            documentDao.update(document.copy(status = status.toEntity(), updatedAt = Instant.now()))
+        }
     }
 }

@@ -3,11 +3,15 @@ package ru.targo.wms.core.data.repository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import ru.targo.wms.core.database.document.DocumentEntity
 import ru.targo.wms.core.database.document.DocumentLineEntity
 import ru.targo.wms.core.database.document.DocumentStatus as DbDocumentStatus
 import ru.targo.wms.core.database.document.DocumentType as DbDocumentType
+import ru.targo.wms.core.database.outbox.DocumentSyncPayload
+import ru.targo.wms.core.database.outbox.OutboxEntityType
+import ru.targo.wms.core.database.outbox.OutboxStatus
 import ru.targo.wms.core.domain.model.DocumentStatus
 import java.time.Instant
 
@@ -15,7 +19,8 @@ class DocumentRepositoryImplTest {
 
     private val documentDao = FakeDocumentDao()
     private val lineDao = FakeDocumentLineDao()
-    private val repository = DocumentRepositoryImpl(documentDao, lineDao)
+    private val outboxDao = FakeOutboxDao()
+    private val repository = DocumentRepositoryImpl(documentDao, lineDao, outboxDao, FakeTransactionRunner())
 
     @Test
     fun `observeDocument combines document with its lines`() = runTest {
@@ -49,6 +54,15 @@ class DocumentRepositoryImplTest {
     }
 
     @Test
+    fun `updateLineFactQty does not enqueue an outbox entry`() = runTest {
+        lineDao.setLines(listOf(sampleLine(id = 1, factQty = 3)))
+
+        repository.updateLineFactQty(lineId = 1, delta = 2)
+
+        assertTrue(outboxDao.all.isEmpty())
+    }
+
+    @Test
     fun `closeDocument maps domain status to entity status`() = runTest {
         documentDao.setDocument(sampleDocument())
 
@@ -56,6 +70,31 @@ class DocumentRepositoryImplTest {
 
         val updated = documentDao.getById("doc-1")
         assertEquals(DbDocumentStatus.COMPLETED, updated?.status)
+    }
+
+    @Test
+    fun `closeDocument enqueues an outbox entry with the final line snapshot`() = runTest {
+        documentDao.setDocument(sampleDocument())
+        lineDao.setLines(listOf(sampleLine(id = 1, factQty = 7)))
+
+        repository.closeDocument("doc-1", DocumentStatus.COMPLETED_WITH_DISCREPANCY)
+
+        val entry = outboxDao.all.single()
+        assertEquals("doc-1", entry.entityId)
+        assertEquals(OutboxEntityType.DOCUMENT, entry.entityType)
+        assertEquals(OutboxStatus.PENDING, entry.status)
+
+        val payload = DocumentSyncPayload.decode(entry.payload)
+        assertEquals("COMPLETED_WITH_DISCREPANCY", payload.status)
+        assertEquals(7, payload.lines.single().factQty)
+        assertEquals("SKU-1", payload.lines.single().sku)
+    }
+
+    @Test
+    fun `closeDocument does nothing when the document does not exist`() = runTest {
+        repository.closeDocument("missing-doc", DocumentStatus.COMPLETED)
+
+        assertTrue(outboxDao.all.isEmpty())
     }
 
     private fun sampleDocument() = DocumentEntity(

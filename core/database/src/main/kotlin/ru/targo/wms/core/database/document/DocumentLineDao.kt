@@ -13,6 +13,9 @@ interface DocumentLineDao {
     @Query("SELECT * FROM document_lines WHERE documentId = :documentId")
     fun observeByDocument(documentId: String): Flow<List<DocumentLineEntity>>
 
+    @Query("SELECT * FROM document_lines WHERE documentId = :documentId")
+    suspend fun getByDocument(documentId: String): List<DocumentLineEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(line: DocumentLineEntity): Long
 

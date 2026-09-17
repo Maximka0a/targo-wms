@@ -17,6 +17,9 @@ class FakeDocumentLineDao : DocumentLineDao {
     override fun observeByDocument(documentId: String): Flow<List<DocumentLineEntity>> =
         lines.map { list -> list.filter { it.documentId == documentId } }
 
+    override suspend fun getByDocument(documentId: String): List<DocumentLineEntity> =
+        lines.value.filter { it.documentId == documentId }
+
     override suspend fun insert(line: DocumentLineEntity): Long {
         lines.value = lines.value + line
         return line.id

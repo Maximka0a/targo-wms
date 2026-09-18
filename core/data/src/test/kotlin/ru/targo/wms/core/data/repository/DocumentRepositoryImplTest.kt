@@ -3,6 +3,7 @@ package ru.targo.wms.core.data.repository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import ru.targo.wms.core.database.document.DocumentEntity
@@ -12,7 +13,10 @@ import ru.targo.wms.core.database.document.DocumentType as DbDocumentType
 import ru.targo.wms.core.database.outbox.DocumentSyncPayload
 import ru.targo.wms.core.database.outbox.OutboxEntityType
 import ru.targo.wms.core.database.outbox.OutboxStatus
+import ru.targo.wms.core.domain.model.DiscrepancyAct
+import ru.targo.wms.core.domain.model.DiscrepancyType
 import ru.targo.wms.core.domain.model.DocumentStatus
+import ru.targo.wms.core.domain.model.LineDiscrepancy
 import java.time.Instant
 
 class DocumentRepositoryImplTest {
@@ -20,14 +24,18 @@ class DocumentRepositoryImplTest {
     private val documentDao = FakeDocumentDao()
     private val lineDao = FakeDocumentLineDao()
     private val outboxDao = FakeOutboxDao()
+    private val discrepancyActLineDao = FakeDiscrepancyActLineDao()
     private val syncScheduler = FakeSyncScheduler()
     private val repository = DocumentRepositoryImpl(
         documentDao,
         lineDao,
         outboxDao,
+        discrepancyActLineDao,
         FakeTransactionRunner(),
         syncScheduler
     )
+
+    private val emptyAct = DiscrepancyAct(documentId = "doc-1", lines = emptyList())
 
     @Test
     fun `observeDocument combines document with its lines`() = runTest {
@@ -94,7 +102,7 @@ class DocumentRepositoryImplTest {
     fun `closeDocument maps domain status to entity status`() = runTest {
         documentDao.setDocument(sampleDocument())
 
-        repository.closeDocument("doc-1", DocumentStatus.COMPLETED)
+        repository.closeDocument("doc-1", DocumentStatus.COMPLETED, emptyAct)
 
         val updated = documentDao.getById("doc-1")
         assertEquals(DbDocumentStatus.COMPLETED, updated?.status)
@@ -105,7 +113,7 @@ class DocumentRepositoryImplTest {
         documentDao.setDocument(sampleDocument())
         lineDao.setLines(listOf(sampleLine(id = 1, factQty = 7)))
 
-        repository.closeDocument("doc-1", DocumentStatus.COMPLETED_WITH_DISCREPANCY)
+        repository.closeDocument("doc-1", DocumentStatus.COMPLETED_WITH_DISCREPANCY, emptyAct)
 
         val entry = outboxDao.all.single()
         assertEquals("doc-1", entry.entityId)
@@ -120,7 +128,7 @@ class DocumentRepositoryImplTest {
 
     @Test
     fun `closeDocument does nothing when the document does not exist`() = runTest {
-        repository.closeDocument("missing-doc", DocumentStatus.COMPLETED)
+        repository.closeDocument("missing-doc", DocumentStatus.COMPLETED, emptyAct)
 
         assertTrue(outboxDao.all.isEmpty())
         assertEquals(0, syncScheduler.immediateSyncRequestCount)
@@ -130,15 +138,65 @@ class DocumentRepositoryImplTest {
     fun `closeDocument requests an immediate sync after enqueueing the outbox entry`() = runTest {
         documentDao.setDocument(sampleDocument())
 
-        repository.closeDocument("doc-1", DocumentStatus.COMPLETED)
+        repository.closeDocument("doc-1", DocumentStatus.COMPLETED, emptyAct)
 
         assertEquals(1, syncScheduler.immediateSyncRequestCount)
     }
 
-    private fun sampleDocument() = DocumentEntity(
+    @Test
+    fun `closeDocument persists the discrepancy act lines`() = runTest {
+        documentDao.setDocument(sampleDocument())
+        val act = DiscrepancyAct(
+            documentId = "doc-1",
+            lines = listOf(
+                LineDiscrepancy(sku = "SKU-1", planQty = 10, factQty = 7, type = DiscrepancyType.SHORTAGE),
+                LineDiscrepancy(sku = "SKU-2", planQty = null, factQty = 1, type = DiscrepancyType.UNPLANNED)
+            )
+        )
+
+        repository.closeDocument("doc-1", DocumentStatus.COMPLETED_WITH_DISCREPANCY, act)
+
+        val persisted = repository.observeDiscrepancyAct("doc-1").first()
+        assertEquals(2, persisted?.lines?.size)
+        assertTrue(persisted?.hasDiscrepancies == true)
+    }
+
+    @Test
+    fun `closeDocument does not persist an act row when there are no lines`() = runTest {
+        documentDao.setDocument(sampleDocument())
+
+        repository.closeDocument("doc-1", DocumentStatus.COMPLETED, emptyAct)
+
+        assertTrue(discrepancyActLineDao.all.isEmpty())
+    }
+
+    @Test
+    fun `observeDiscrepancyAct returns null before the document is closed`() = runTest {
+        assertNull(repository.observeDiscrepancyAct("doc-1").first())
+    }
+
+    @Test
+    fun `reviewInventoryDocument approves the document`() = runTest {
+        documentDao.setDocument(sampleDocument(status = DbDocumentStatus.PENDING_REVIEW))
+
+        repository.reviewInventoryDocument("doc-1", approved = true)
+
+        assertEquals(DbDocumentStatus.APPROVED, documentDao.getById("doc-1")?.status)
+    }
+
+    @Test
+    fun `reviewInventoryDocument rejects the document`() = runTest {
+        documentDao.setDocument(sampleDocument(status = DbDocumentStatus.PENDING_REVIEW))
+
+        repository.reviewInventoryDocument("doc-1", approved = false)
+
+        assertEquals(DbDocumentStatus.REJECTED, documentDao.getById("doc-1")?.status)
+    }
+
+    private fun sampleDocument(status: DbDocumentStatus = DbDocumentStatus.NEW) = DocumentEntity(
         id = "doc-1",
         type = DbDocumentType.RECEIVING,
-        status = DbDocumentStatus.NEW,
+        status = status,
         title = "Test",
         createdAt = Instant.now(),
         updatedAt = Instant.now()

@@ -102,12 +102,15 @@ class InventoryViewModel @Inject constructor(
                 planned = emptyList(),
                 actual = document.lines
             )
+            // В отличие от приёмки (акт фиксирующий), акт инвентаризации требует явного
+            // подтверждения супервайзером, прежде чем считаться окончательным — см.
+            // TECHNICAL_SPEC.md §4.2 п.6. Если расхождений нет, подтверждать нечего.
             val status = if (act.hasDiscrepancies) {
-                DocumentStatus.COMPLETED_WITH_DISCREPANCY
+                DocumentStatus.PENDING_REVIEW
             } else {
                 DocumentStatus.COMPLETED
             }
-            documentRepository.closeDocument(documentId, status)
+            documentRepository.closeDocument(documentId, status, act)
         }
     }
 

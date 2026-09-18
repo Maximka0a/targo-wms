@@ -175,6 +175,15 @@ private fun ReceivingContent(
             )
         }
 
+        state.scanWarning?.let { warning ->
+            Text(
+                text = warning,
+                color = MaterialTheme.colorScheme.tertiary,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+        }
+
         Text(
             text = "Схема склада",
             style = MaterialTheme.typography.titleSmall,

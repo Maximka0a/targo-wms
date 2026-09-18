@@ -1,6 +1,7 @@
 package ru.targo.wms.core.database
 
 import androidx.room.TypeConverter
+import ru.targo.wms.core.database.discrepancy.DiscrepancyType
 import ru.targo.wms.core.database.document.DocumentStatus
 import ru.targo.wms.core.database.document.DocumentType
 import ru.targo.wms.core.database.outbox.OutboxEntityType
@@ -38,4 +39,10 @@ class Converters {
 
     @TypeConverter
     fun toOutboxStatus(value: String): OutboxStatus = OutboxStatus.valueOf(value)
+
+    @TypeConverter
+    fun fromDiscrepancyType(value: DiscrepancyType): String = value.name
+
+    @TypeConverter
+    fun toDiscrepancyType(value: String): DiscrepancyType = DiscrepancyType.valueOf(value)
 }

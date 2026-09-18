@@ -25,12 +25,11 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.targo.wms.core.domain.model.Document
-import ru.targo.wms.core.domain.model.DocumentType
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DocumentsScreen(
-    onDocumentClick: (documentId: String, type: DocumentType) -> Unit,
+    onDocumentClick: (document: Document) -> Unit,
     viewModel: DocumentsViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -62,7 +61,7 @@ fun DocumentsScreen(
 @Composable
 private fun DocumentList(
     documents: List<Document>,
-    onDocumentClick: (documentId: String, type: DocumentType) -> Unit
+    onDocumentClick: (document: Document) -> Unit
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -70,7 +69,7 @@ private fun DocumentList(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         items(documents, key = { it.id }) { document ->
-            DocumentCard(document, onClick = { onDocumentClick(document.id, document.type) })
+            DocumentCard(document, onClick = { onDocumentClick(document) })
         }
     }
 }

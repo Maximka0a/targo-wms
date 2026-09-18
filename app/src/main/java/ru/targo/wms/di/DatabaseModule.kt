@@ -10,6 +10,7 @@ import dagger.hilt.components.SingletonComponent
 import ru.targo.wms.core.database.RoomTransactionRunner
 import ru.targo.wms.core.database.TargoDatabase
 import ru.targo.wms.core.database.TransactionRunner
+import ru.targo.wms.core.database.discrepancy.DiscrepancyActLineDao
 import ru.targo.wms.core.database.document.DocumentDao
 import ru.targo.wms.core.database.document.DocumentLineDao
 import ru.targo.wms.core.database.outbox.OutboxDao
@@ -25,7 +26,12 @@ object DatabaseModule {
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): TargoDatabase =
-        Room.databaseBuilder(context, TargoDatabase::class.java, DATABASE_NAME).build()
+        Room.databaseBuilder(context, TargoDatabase::class.java, DATABASE_NAME)
+            // У приложения ещё нет ни одной реальной инсталляции за пределами разработки —
+            // DevDataSeeder всё равно пересоздаёт демо-данные с нуля, поэтому до первого релиза
+            // деструктивная миграция дешевле, чем writeMigration на каждое изменение схемы.
+            .fallbackToDestructiveMigration(dropAllTables = true)
+            .build()
 
     @Provides
     fun provideProductDao(database: TargoDatabase): ProductDao = database.productDao()
@@ -38,6 +44,10 @@ object DatabaseModule {
 
     @Provides
     fun provideOutboxDao(database: TargoDatabase): OutboxDao = database.outboxDao()
+
+    @Provides
+    fun provideDiscrepancyActLineDao(database: TargoDatabase): DiscrepancyActLineDao =
+        database.discrepancyActLineDao()
 
     @Provides
     fun provideTransactionRunner(database: TargoDatabase): TransactionRunner =

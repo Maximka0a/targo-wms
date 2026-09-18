@@ -37,14 +37,18 @@ class ReceivingViewModel @Inject constructor(
 
     private val scanError = MutableStateFlow<String?>(null)
 
+    /** Некритичное предупреждение (излишек / превышение плана) — не блокирует учёт скана. */
+    private val scanWarning = MutableStateFlow<String?>(null)
+
     val uiState: StateFlow<ReceivingUiState> = combine(
         documentRepository.observeDocument(documentId),
-        scanError
-    ) { document, error ->
+        scanError,
+        scanWarning
+    ) { document, error, warning ->
         if (document == null) {
             ReceivingUiState.Loading
         } else {
-            ReceivingUiState.Loaded(document = document, scanError = error)
+            ReceivingUiState.Loaded(document = document, scanError = error, scanWarning = warning)
         }
     }.stateIn(
         scope = viewModelScope,
@@ -60,6 +64,7 @@ class ReceivingViewModel @Inject constructor(
                     is ScannerEvent.Success -> onBarcodeSubmitted(event.result.rawValue)
                     is ScannerEvent.Error -> {
                         scanError.value = "Не удалось распознать штрихкод, попробуйте ещё раз"
+                        scanWarning.value = null
                         feedbackPlayer.play(FeedbackType.ERROR)
                     }
                     ScannerEvent.EngineUnavailable -> scanError.value = "Сканер недоступен"
@@ -80,21 +85,40 @@ class ReceivingViewModel @Inject constructor(
 
             if (product == null) {
                 scanError.value = "Штрихкод не распознан: $rawValue"
+                scanWarning.value = null
                 feedbackPlayer.play(FeedbackType.ERROR)
                 return@launch
             }
 
+            scanError.value = null
+
             val line = document.lines.find { it.sku == product.sku }
             if (line == null) {
-                // Товар не входит в план накладной. Регистрация как незапланированного излишка
-                // (создание новой строки на лету) — за рамками этого шага, см. TECHNICAL_SPEC.md.
-                scanError.value = "«${product.name}» не входит в план этой накладной"
+                // Товар не входит в план накладной — регистрируем как незапланированный излишек
+                // (UNPLANNED), а не отклоняем скан: тот же recordFreeScan, что и у свободной
+                // инвентаризации, — создание строки без предустановленного плана не завязано
+                // на конкретный сценарий. Финальную классификацию (UNPLANNED) при закрытии
+                // всё равно проставит GenerateDiscrepancyActUseCase.
+                documentRepository.recordFreeScan(documentId, sku = product.sku, delta = 1)
+                scanWarning.value = "«${product.name}» не входит в план — зарегистрирован как излишек"
                 feedbackPlayer.play(FeedbackType.WARNING)
                 return@launch
             }
 
-            scanError.value = null
             documentRepository.updateLineFactQty(line.id, delta = 1)
+
+            // Soft-warn при превышении плана: жёсткого стопа с настраиваемым допуском (см.
+            // TECHNICAL_SPEC.md §4.1 п.4) не делаем — блокировать скан без экрана настроек
+            // и способа переопределить политику склада было бы хуже, чем просто предупредить.
+            // Итоговая классификация SURPLUS всё равно считается один раз при закрытии.
+            val updatedFactQty = line.factQty + 1
+            val planQty = line.planQty
+            scanWarning.value = if (planQty != null && updatedFactQty > planQty) {
+                "«${product.name}»: факт ($updatedFactQty) превышает план ($planQty)"
+            } else {
+                null
+            }
+
             feedbackPlayer.play(FeedbackType.SUCCESS)
         }
     }
@@ -116,7 +140,7 @@ class ReceivingViewModel @Inject constructor(
             } else {
                 DocumentStatus.COMPLETED
             }
-            documentRepository.closeDocument(documentId, status)
+            documentRepository.closeDocument(documentId, status, act)
         }
     }
 
@@ -132,5 +156,9 @@ class ReceivingViewModel @Inject constructor(
 
 sealed interface ReceivingUiState {
     data object Loading : ReceivingUiState
-    data class Loaded(val document: Document, val scanError: String?) : ReceivingUiState
+    data class Loaded(
+        val document: Document,
+        val scanError: String?,
+        val scanWarning: String?
+    ) : ReceivingUiState
 }

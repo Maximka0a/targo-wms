@@ -30,7 +30,10 @@ class DevDataSeeder @Inject constructor(
             listOf(
                 ProductEntity(sku = "SKU-001", name = "Болт М6", unit = "шт", barcode = "4600000000017"),
                 ProductEntity(sku = "SKU-002", name = "Гайка М6", unit = "шт", barcode = "4600000000024"),
-                ProductEntity(sku = "SKU-003", name = "Шайба 6мм", unit = "шт", barcode = "4600000000031")
+                ProductEntity(sku = "SKU-003", name = "Шайба 6мм", unit = "шт", barcode = "4600000000031"),
+                // Не входит в план накладной ни одной строкой — демо-товар специально для
+                // сценария незапланированного излишка при приёмке (см. ReceivingViewModel).
+                ProductEntity(sku = "SKU-004", name = "Дюбель 6х40", unit = "шт", barcode = "4600000000048")
             )
         )
 

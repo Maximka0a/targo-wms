@@ -7,6 +7,7 @@ import dagger.hilt.components.SingletonComponent
 import ru.targo.wms.core.data.repository.DocumentRepositoryImpl
 import ru.targo.wms.core.data.repository.ProductRepositoryImpl
 import ru.targo.wms.core.database.TransactionRunner
+import ru.targo.wms.core.database.discrepancy.DiscrepancyActLineDao
 import ru.targo.wms.core.database.document.DocumentDao
 import ru.targo.wms.core.database.document.DocumentLineDao
 import ru.targo.wms.core.database.outbox.OutboxDao
@@ -32,8 +33,15 @@ object RepositoryModule {
         documentDao: DocumentDao,
         documentLineDao: DocumentLineDao,
         outboxDao: OutboxDao,
+        discrepancyActLineDao: DiscrepancyActLineDao,
         transactionRunner: TransactionRunner,
         syncScheduler: SyncScheduler
-    ): DocumentRepository =
-        DocumentRepositoryImpl(documentDao, documentLineDao, outboxDao, transactionRunner, syncScheduler)
+    ): DocumentRepository = DocumentRepositoryImpl(
+        documentDao,
+        documentLineDao,
+        outboxDao,
+        discrepancyActLineDao,
+        transactionRunner,
+        syncScheduler
+    )
 }

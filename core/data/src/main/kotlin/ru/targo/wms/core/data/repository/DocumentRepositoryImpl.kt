@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.map
 import ru.targo.wms.core.data.mapper.toDomain
 import ru.targo.wms.core.data.mapper.toEntity
 import ru.targo.wms.core.database.TransactionRunner
+import ru.targo.wms.core.database.discrepancy.DiscrepancyActLineDao
 import ru.targo.wms.core.database.document.DocumentDao
 import ru.targo.wms.core.database.document.DocumentLineDao
 import ru.targo.wms.core.database.document.DocumentLineEntity
@@ -15,6 +16,7 @@ import ru.targo.wms.core.database.outbox.OutboxEntity
 import ru.targo.wms.core.database.outbox.OutboxEntityType
 import ru.targo.wms.core.database.outbox.OutboxStatus
 import ru.targo.wms.core.domain.model.Document
+import ru.targo.wms.core.domain.model.DiscrepancyAct
 import ru.targo.wms.core.domain.model.DocumentStatus
 import ru.targo.wms.core.domain.repository.DocumentRepository
 import ru.targo.wms.core.domain.sync.SyncScheduler
@@ -25,6 +27,7 @@ class DocumentRepositoryImpl(
     private val documentDao: DocumentDao,
     private val documentLineDao: DocumentLineDao,
     private val outboxDao: OutboxDao,
+    private val discrepancyActLineDao: DiscrepancyActLineDao,
     private val transactionRunner: TransactionRunner,
     private val syncScheduler: SyncScheduler
 ) : DocumentRepository {
@@ -78,12 +81,16 @@ class DocumentRepositoryImpl(
     }
 
     /**
-     * Обновление статуса документа и постановка в очередь на отправку — одна атомарная
-     * транзакция. Если бы это были два отдельных запроса, падение приложения между ними
-     * оставило бы документ закрытым локально, но без единой записи в outbox о том, что
-     * результат вообще нужно отправить на сервер.
+     * Обновление статуса документа, сохранение построчного акта расхождений и постановка в
+     * очередь на отправку — одна атомарная транзакция. Если бы это были отдельные запросы,
+     * падение приложения между ними оставило бы документ закрытым локально, но без акта и без
+     * записи в outbox о том, что результат вообще нужно отправить на сервер.
      */
-    override suspend fun closeDocument(documentId: String, status: DocumentStatus) {
+    override suspend fun closeDocument(
+        documentId: String,
+        status: DocumentStatus,
+        discrepancyAct: DiscrepancyAct
+    ) {
         val wasClosed = transactionRunner.run {
             val document = documentDao.getById(documentId) ?: return@run false
             val lines = documentLineDao.getByDocument(documentId)
@@ -104,6 +111,10 @@ class DocumentRepositoryImpl(
                 )
             )
 
+            if (discrepancyAct.lines.isNotEmpty()) {
+                discrepancyActLineDao.insertAll(discrepancyAct.lines.map { it.toEntity(documentId) })
+            }
+
             documentDao.update(document.copy(status = status.toEntity(), updatedAt = Instant.now()))
             true
         }
@@ -113,5 +124,22 @@ class DocumentRepositoryImpl(
         if (wasClosed) {
             syncScheduler.requestImmediateSync()
         }
+    }
+
+    override fun observeDiscrepancyAct(documentId: String): Flow<DiscrepancyAct?> =
+        discrepancyActLineDao.observeByDocument(documentId).map { lines ->
+            if (lines.isEmpty()) null else lines.toDomain(documentId)
+        }
+
+    /**
+     * Только статус — акт сам уже лежит в Room с момента закрытия документа (см.
+     * closeDocument). Отдельной записи в outbox тут нет: применение решения супервайзера к
+     * "официальным остаткам" в системе не предусмотрено (в проекте нет источника системных
+     * остатков вообще, см. TECHNICAL_SPEC.md), поэтому решение остаётся локальным статусом.
+     */
+    override suspend fun reviewInventoryDocument(documentId: String, approved: Boolean) {
+        val document = documentDao.getById(documentId) ?: return
+        val status = if (approved) DocumentStatus.APPROVED else DocumentStatus.REJECTED
+        documentDao.update(document.copy(status = status.toEntity(), updatedAt = Instant.now()))
     }
 }

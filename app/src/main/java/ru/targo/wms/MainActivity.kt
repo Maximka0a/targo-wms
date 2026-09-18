@@ -10,8 +10,10 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import dagger.hilt.android.AndroidEntryPoint
+import ru.targo.wms.core.domain.model.DocumentStatus
 import ru.targo.wms.core.domain.model.DocumentType
 import ru.targo.wms.feature.documents.DocumentsScreen
+import ru.targo.wms.feature.inventory.InventoryReviewScreen
 import ru.targo.wms.feature.inventory.InventoryScreen
 import ru.targo.wms.feature.receiving.ReceivingScreen
 import ru.targo.wms.ui.theme.TargoWMSTheme
@@ -19,6 +21,7 @@ import ru.targo.wms.ui.theme.TargoWMSTheme
 private const val ROUTE_DOCUMENTS = "documents"
 private const val ROUTE_RECEIVING = "receiving/{documentId}"
 private const val ROUTE_INVENTORY = "inventory/{documentId}"
+private const val ROUTE_INVENTORY_REVIEW = "inventory/{documentId}/review"
 private const val ARG_DOCUMENT_ID = "documentId"
 
 @AndroidEntryPoint
@@ -39,10 +42,17 @@ private fun TargoNavHost(navController: NavHostController = rememberNavControlle
     NavHost(navController = navController, startDestination = ROUTE_DOCUMENTS) {
         composable(ROUTE_DOCUMENTS) {
             DocumentsScreen(
-                onDocumentClick = { documentId, type ->
-                    when (type) {
-                        DocumentType.RECEIVING -> navController.navigate("receiving/$documentId")
-                        DocumentType.INVENTORY -> navController.navigate("inventory/$documentId")
+                onDocumentClick = { document ->
+                    when (document.type) {
+                        DocumentType.RECEIVING -> navController.navigate("receiving/${document.id}")
+                        DocumentType.INVENTORY -> when (document.status) {
+                            // Документ уже посчитан и ждёт решения супервайзера (или решение
+                            // уже принято) — открываем акт, а не экран сканирования заново.
+                            DocumentStatus.PENDING_REVIEW,
+                            DocumentStatus.APPROVED,
+                            DocumentStatus.REJECTED -> navController.navigate("inventory/${document.id}/review")
+                            else -> navController.navigate("inventory/${document.id}")
+                        }
                     }
                 }
             )
@@ -55,6 +65,11 @@ private fun TargoNavHost(navController: NavHostController = rememberNavControlle
         composable(ROUTE_INVENTORY) {
             InventoryScreen(
                 onInventoryComplete = { navController.popBackStack() }
+            )
+        }
+        composable(ROUTE_INVENTORY_REVIEW) {
+            InventoryReviewScreen(
+                onReviewComplete = { navController.popBackStack() }
             )
         }
     }

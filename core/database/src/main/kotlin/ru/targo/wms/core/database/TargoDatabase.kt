@@ -3,6 +3,8 @@ package ru.targo.wms.core.database
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import ru.targo.wms.core.database.discrepancy.DiscrepancyActLineDao
+import ru.targo.wms.core.database.discrepancy.DiscrepancyActLineEntity
 import ru.targo.wms.core.database.document.DocumentDao
 import ru.targo.wms.core.database.document.DocumentEntity
 import ru.targo.wms.core.database.document.DocumentLineDao
@@ -17,9 +19,10 @@ import ru.targo.wms.core.database.product.ProductEntity
         ProductEntity::class,
         DocumentEntity::class,
         DocumentLineEntity::class,
-        OutboxEntity::class
+        OutboxEntity::class,
+        DiscrepancyActLineEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -28,4 +31,5 @@ abstract class TargoDatabase : RoomDatabase() {
     abstract fun documentDao(): DocumentDao
     abstract fun documentLineDao(): DocumentLineDao
     abstract fun outboxDao(): OutboxDao
+    abstract fun discrepancyActLineDao(): DiscrepancyActLineDao
 }

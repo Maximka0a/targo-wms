@@ -45,11 +45,13 @@ class DevDataSeeder @Inject constructor(
             )
         )
 
+        // Коды ячеек соответствуют демо-топологии "Зоны А" — см. WAREHOUSE_ZONE_A_LAYOUT
+        // в :feature:receiving, откуда схема склада берёт раскладку ряд/стеллаж для отрисовки.
         documentLineDao.insertAll(
             listOf(
-                DocumentLineEntity(documentId = DEMO_DOCUMENT_ID, sku = "SKU-001", cellCode = null, planQty = 10, factQty = 0),
-                DocumentLineEntity(documentId = DEMO_DOCUMENT_ID, sku = "SKU-002", cellCode = null, planQty = 10, factQty = 0),
-                DocumentLineEntity(documentId = DEMO_DOCUMENT_ID, sku = "SKU-003", cellCode = null, planQty = 5, factQty = 0)
+                DocumentLineEntity(documentId = DEMO_DOCUMENT_ID, sku = "SKU-001", cellCode = "A1-01", planQty = 10, factQty = 0),
+                DocumentLineEntity(documentId = DEMO_DOCUMENT_ID, sku = "SKU-002", cellCode = "A1-02", planQty = 10, factQty = 0),
+                DocumentLineEntity(documentId = DEMO_DOCUMENT_ID, sku = "SKU-003", cellCode = "A2-01", planQty = 5, factQty = 0)
             )
         )
 

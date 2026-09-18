@@ -175,6 +175,19 @@ private fun ReceivingContent(
             )
         }
 
+        Text(
+            text = "Схема склада",
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+        )
+        WarehouseMapCanvas(
+            cells = WAREHOUSE_ZONE_A_LAYOUT,
+            highlightedCellCode = targetCellCode(state.document.lines),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(200.dp)
+        )
+
         LazyColumn(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -311,7 +324,12 @@ private fun DocumentLineRow(line: DocumentLine) {
                 .padding(16.dp),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(text = line.sku)
+            Column {
+                Text(text = line.sku)
+                line.cellCode?.let {
+                    Text(text = it, style = MaterialTheme.typography.bodySmall)
+                }
+            }
             Text(text = "${line.factQty} / ${line.planQty ?: "—"}")
         }
     }
